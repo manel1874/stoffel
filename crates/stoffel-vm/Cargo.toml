@@ -17,6 +17,7 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 libc = "=0.2.186"
+libm = "=0.2.16"
 stoffelmpc-mpc = { package = "stoffelcrypto", git = "https://github.com/Stoffel-Labs/mpc-protocols.git", branch = "dev", features = ["statistics"] }
 stoffelnet = "=0.1.1"
 stoffel-vm-types = { version = "=0.2.0", path = "../stoffel-vm-types" }

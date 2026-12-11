@@ -93,10 +93,12 @@ fn stdlib_modules_are_named_like_imports() {
         names,
         [
             "std.core",
+            "std.math",
             "std.mpc",
             "std.protocols",
             "std.crypto",
-            "std.avss"
+            "std.avss",
+            "std.secret_math"
         ]
     );
 }
@@ -115,6 +117,14 @@ fn stdlib_extraction_covers_the_registry() {
     for item in modules.iter().flat_map(ModuleDoc::all_items) {
         let vm_symbol = item.vm_symbol.clone();
         let duplicate = match item.kind {
+            DocItemKind::Function => {
+                assert!(
+                    vm_symbol.is_none(),
+                    "source function {} has a VM builtin binding",
+                    item.path
+                );
+                None
+            }
             DocItemKind::BuiltinFunction => functions.insert(item.path.clone(), vm_symbol),
             DocItemKind::Method => methods.insert(item.path.clone(), vm_symbol),
             DocItemKind::BuiltinObject => (!objects.insert(item.path.clone())).then_some(None),
@@ -291,7 +301,11 @@ fn stdlib_is_fully_documented_with_no_lint_findings() {
     );
 
     let coverage = coverage(&modules);
-    let item_count = modules.iter().flat_map(ModuleDoc::all_items).count();
+    let item_count = modules
+        .iter()
+        .flat_map(ModuleDoc::all_items)
+        .filter(|item| !item.is_private())
+        .count();
     assert_eq!(coverage.total, item_count);
     assert!(
         coverage.is_complete(),

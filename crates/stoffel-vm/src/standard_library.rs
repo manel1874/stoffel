@@ -1,3 +1,5 @@
+mod math;
+
 use crate::core_vm::VirtualMachine;
 use crate::foreign_functions::{
     ForeignFunctionCallbackResult, ForeignFunctionContext, MpcOnlineBuiltin,
@@ -62,9 +64,27 @@ pub(crate) const FUNCTION_NAMES: &[&str] = &[
     "contains",
     "to_string",
     "assert",
+    "Math.sign",
+    "Math.abs",
+    "Math.exp",
+    "Math.polynomial",
+    "Math.log",
+    "Math.reciprocal",
+    "Math.inv_sqrt",
+    "Math.sqrt",
+    "Math.cossin",
+    "Math.sin",
+    "Math.cos",
+    "Math.tan",
+    "Math.tanh",
+    "Math.sigmoid",
+    "Math.gelu",
+    "Math.silu",
 ];
 
 pub(crate) fn register(vm: &mut VirtualMachine) -> VirtualMachineResult<()> {
+    math::register(vm)?;
+
     macro_rules! register_standard_builtin {
         ($name:expr, $func:expr) => {
             vm.try_register_typed_foreign_function($name, $func)?;

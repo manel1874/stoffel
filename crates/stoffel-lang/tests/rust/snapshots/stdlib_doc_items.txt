@@ -58,6 +58,24 @@ module std.core (std/core.stfl)
     method LocalStorage.retrieve :: retrieve[T](key: string) -> T [vm LocalStorage.retrieve]
     method LocalStorage.delete :: delete(key: string) -> bool [vm LocalStorage.delete]
     method LocalStorage.exists :: exists(key: string) -> bool [vm LocalStorage.exists]
+module std.math (std/math.stfl)
+  builtin object Math :: object Math
+    method Math.sign :: sign(x: fix64) -> fix64 [vm Math.sign]
+    method Math.abs :: abs(x: fix64) -> fix64 [vm Math.abs]
+    method Math.exp :: exp(x: fix64) -> fix64 [vm Math.exp]
+    method Math.polynomial :: polynomial(x: fix64, coefficients: list[fix64]) -> fix64 [vm Math.polynomial]
+    method Math.log :: log(x: fix64) -> fix64 [vm Math.log]
+    method Math.reciprocal :: reciprocal(x: fix64) -> fix64 [vm Math.reciprocal]
+    method Math.inv_sqrt :: inv_sqrt(x: fix64) -> fix64 [vm Math.inv_sqrt]
+    method Math.sqrt :: sqrt(x: fix64) -> fix64 [vm Math.sqrt]
+    method Math.cossin :: cossin(x: fix64) -> list[fix64] [vm Math.cossin]
+    method Math.sin :: sin(x: fix64) -> fix64 [vm Math.sin]
+    method Math.cos :: cos(x: fix64) -> fix64 [vm Math.cos]
+    method Math.tan :: tan(x: fix64) -> fix64 [vm Math.tan]
+    method Math.tanh :: tanh(x: fix64) -> fix64 [vm Math.tanh]
+    method Math.sigmoid :: sigmoid(x: fix64) -> fix64 [vm Math.sigmoid]
+    method Math.gelu :: gelu(x: fix64) -> fix64 [vm Math.gelu]
+    method Math.silu :: silu(x: fix64) -> fix64 [vm Math.silu]
 module std.mpc (std/mpc.stfl)
   builtin function reveal :: reveal[T](value: secret T) -> T [vm Share.open] [alias of Share.open]
   builtin object ClientStore :: object ClientStore
@@ -167,3 +185,22 @@ module std.avss (std/avss.stfl)
     method Avss.get_key_name :: get_key_name(share: AvssShare) -> string [vm Avss.get_key_name]
     method Avss.commitment_count :: commitment_count(share: AvssShare) -> int64 [vm Avss.commitment_count]
     method Avss.is_avss_share :: is_avss_share[T](value: T) -> bool [vm Avss.is_avss_share]
+module std.secret_math (std/secret_math.stfl)
+  function _math_constant :: _math_constant(x: secret fix64, value: fix64) -> secret fix64
+  function _math_scale :: _math_scale(x: secret fix64, factor: fix64) -> secret fix64
+  function sign :: sign(x: secret fix64) -> secret fix64
+  function abs :: abs(x: secret fix64) -> secret fix64
+  function polynomial :: polynomial(x: secret fix64, coefficients: list[fix64]) -> secret fix64
+  function exp :: exp(x: secret fix64) -> secret fix64
+  function reciprocal :: reciprocal(x: secret fix64) -> secret fix64
+  function log :: log(x: secret fix64) -> secret fix64
+  function inv_sqrt :: inv_sqrt(x: secret fix64) -> secret fix64
+  function sqrt :: sqrt(x: secret fix64) -> secret fix64
+  function cossin :: cossin(x: secret fix64) -> list[secret fix64]
+  function sin :: sin(x: secret fix64) -> secret fix64
+  function cos :: cos(x: secret fix64) -> secret fix64
+  function tan :: tan(x: secret fix64) -> secret fix64
+  function sigmoid :: sigmoid(x: secret fix64) -> secret fix64
+  function tanh :: tanh(x: secret fix64) -> secret fix64
+  function gelu :: gelu(x: secret fix64) -> secret fix64
+  function silu :: silu(x: secret fix64) -> secret fix64

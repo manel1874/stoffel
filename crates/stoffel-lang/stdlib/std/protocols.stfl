@@ -1,7 +1,7 @@
 """Reliable broadcast (RBC) between the MPC parties.
 
 Every item here is a builtin that is always in scope. `import std.protocols`
-is accepted but optional: imports of `std.*` modules are no-ops.
+is accepted but optional.
 
 Reliable broadcast lets one party send a public message that every honest
 party delivers identically, even when up to `t` parties are malicious.

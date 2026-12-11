@@ -8,6 +8,7 @@ use crate::symbol_table::{BuiltinObjectInfo, ObjectMethodInfo, SymbolType};
 
 const BUILTIN_DECLARATIONS: &[(&str, &str)] = &[
     ("std/core.stfl", include_str!("../stdlib/std/core.stfl")),
+    ("std/math.stfl", include_str!("../stdlib/std/math.stfl")),
     ("std/mpc.stfl", include_str!("../stdlib/std/mpc.stfl")),
     (
         "std/protocols.stfl",

@@ -5890,6 +5890,7 @@ dependencies = [
  "hex",
  "k256",
  "libc",
+ "libm",
  "once_cell",
  "p256",
  "parking_lot 0.12.5",

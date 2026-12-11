@@ -1,0 +1,163 @@
+"""Nonlinear math for public fix64 values.
+
+These functions run locally using the VM's public floating-point representation.
+The function names and conventions follow the nonlinear functions contributed
+by manel1874 in NillionNetwork/nada-numpy#53. Inputs must be finite. Values outside a function's real domain and results
+that overflow raise a runtime error. A result can underflow to zero.
+
+Example:
+  var direction = Math.sign(0.0)
+  var pair = Math.cossin(0.5)
+  var score = Math.polynomial(2.0, [3.0, 4.0])
+"""
+
+builtin object Math:
+  """Scalar math and activation functions for public values.
+
+  Math is always in scope. Use a loop to apply a function to each item in a list.
+  """
+  def sign(x: fix64) -> fix64 {.builtin.}:
+    """Return the sign of a public number.
+
+    Args:
+      x: A finite number.
+
+    Returns:
+      Minus one for a negative input and plus one for zero or a positive input.
+    """
+  def abs(x: fix64) -> fix64 {.builtin.}:
+    """Return the absolute value.
+
+    Args:
+      x: A finite number.
+
+    Returns:
+      The nonnegative magnitude of x.
+    """
+  def exp(x: fix64) -> fix64 {.builtin.}:
+    """Compute the natural exponential.
+
+    Args:
+      x: The exponent.
+
+    Returns:
+      Euler's number raised to x.
+    """
+  def polynomial(x: fix64, coefficients: list[fix64]) -> fix64 {.builtin.}:
+    """Evaluate a polynomial whose constant term is zero.
+
+    Args:
+      x: The evaluation point.
+      coefficients: A nonempty list starting with the linear coefficient.
+
+    Returns:
+      The sum of coefficients[i] times x raised to i + 1.
+    """
+  def log(x: fix64) -> fix64 {.builtin.}:
+    """Compute the natural logarithm.
+
+    Args:
+      x: A strictly positive number.
+
+    Returns:
+      The logarithm of x to base e.
+    """
+  def reciprocal(x: fix64) -> fix64 {.builtin.}:
+    """Compute the multiplicative inverse.
+
+    Args:
+      x: A nonzero number.
+
+    Returns:
+      One divided by x.
+    """
+  def inv_sqrt(x: fix64) -> fix64 {.builtin.}:
+    """Compute the reciprocal square root.
+
+    Args:
+      x: A strictly positive number.
+
+    Returns:
+      One divided by the positive square root of x.
+    """
+  def sqrt(x: fix64) -> fix64 {.builtin.}:
+    """Compute the principal square root.
+
+    Args:
+      x: A nonnegative number.
+
+    Returns:
+      The nonnegative square root of x.
+    """
+  def cossin(x: fix64) -> list[fix64] {.builtin.}:
+    """Compute cosine and sine together.
+
+    Args:
+      x: An angle in radians.
+
+    Returns:
+      A two-element list containing cosine first and sine second.
+    """
+  def sin(x: fix64) -> fix64 {.builtin.}:
+    """Compute the sine.
+
+    Args:
+      x: An angle in radians.
+
+    Returns:
+      The sine of x.
+    """
+  def cos(x: fix64) -> fix64 {.builtin.}:
+    """Compute the cosine.
+
+    Args:
+      x: An angle in radians.
+
+    Returns:
+      The cosine of x.
+    """
+  def tan(x: fix64) -> fix64 {.builtin.}:
+    """Compute the tangent.
+
+    Args:
+      x: An angle in radians, away from a tangent pole.
+
+    Returns:
+      The tangent of x.
+    """
+  def tanh(x: fix64) -> fix64 {.builtin.}:
+    """Compute the hyperbolic tangent.
+
+    Args:
+      x: A finite number.
+
+    Returns:
+      The hyperbolic tangent of x.
+    """
+  def sigmoid(x: fix64) -> fix64 {.builtin.}:
+    """Compute the logistic sigmoid.
+
+    Args:
+      x: A finite number.
+
+    Returns:
+      One divided by 1 + exp(-x).
+    """
+  def gelu(x: fix64) -> fix64 {.builtin.}:
+    """Compute the tanh approximation to the Gaussian error linear unit.
+
+    Args:
+      x: The activation input.
+
+    Returns:
+      0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3))).
+    """
+  def silu(x: fix64) -> fix64 {.builtin.}:
+    """Compute the sigmoid linear unit.
+
+    Args:
+      x: The activation input.
+
+    Returns:
+      The product of x and its logistic sigmoid.
+    """

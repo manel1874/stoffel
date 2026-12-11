@@ -314,12 +314,15 @@ fn frontmatter(out: &mut String, title: &str, description: Option<&str>) {
 }
 
 fn stdlib_banner(out: &mut String, module: Option<&ModuleDoc>) {
+    if module.is_some_and(|module| !super::shared::builtin_module(module)) {
+        return;
+    }
     let import = match module {
         Some(module) => format!(
             "{} is optional",
             code_span(&format!("import {}", module.name), InlineContext::Block)
         ),
-        None => "importing `std.*` modules is optional".to_string(),
+        None => "import source modules to use their functions".to_string(),
     };
     let _ = write!(
         out,

@@ -4,6 +4,7 @@
 
 use crate::ast::AstNode;
 use crate::errors::SourceLocation;
+use crate::symbol_table::SymbolType;
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -428,11 +429,14 @@ pub fn inline_multiply_wrappers(node: AstNode) -> AstNode {
     inline_multiply_wrappers_with_map(node, &wrappers)
 }
 
-fn secret_multiply_operands(value: &AstNode) -> Option<(&str, &AstNode, &AstNode)> {
+fn secret_multiply_operands(
+    value: &AstNode,
+    integer_product: bool,
+) -> Option<(&str, &AstNode, &AstNode)> {
     match value {
         AstNode::BinaryOperation {
             op, left, right, ..
-        } if op == "*" || op == "and" || op == "or" || op == "xor" => {
+        } if (op == "*" && integer_product) || matches!(op.as_str(), "and" | "or" | "xor") => {
             Some((op.as_str(), left.as_ref(), right.as_ref()))
         }
         _ => None,
@@ -548,6 +552,10 @@ fn expr_yields_secret(node: &AstNode, secret_lvalues: &HashSet<String>) -> bool 
 fn extract_multiply_candidates(statements: &[AstNode]) -> Vec<MultiplyCandidate> {
     let mut candidates = Vec::new();
     let mut secret_lvalues = HashSet::new();
+    // The batch primitive computes field products. A fixed-point '*' also
+    // needs truncation, so only batch arithmetic whose resolved result type
+    // is integral. An untyped optimizer temporary must keep its scalar MUL.
+    let mut integer_products = HashSet::new();
 
     for (idx, stmt) in statements.iter().enumerate() {
         match stmt {
@@ -565,6 +573,13 @@ fn extract_multiply_candidates(statements: &[AstNode]) -> Vec<MultiplyCandidate>
                 if declared_secret {
                     secret_lvalues.insert(name.clone());
                 }
+                let integer_product = type_annotation.as_deref().is_some_and(|annotation| {
+                    let ty = SymbolType::from_ast(annotation);
+                    ty.is_integer() || ty.underlying_type() == &SymbolType::Bool
+                });
+                if integer_product {
+                    integer_products.insert(name.clone());
+                }
 
                 // A multiply binding is a secret round either when its binding is
                 // explicitly secret, or when it is unflagged but its operands are
@@ -572,7 +587,7 @@ fn extract_multiply_candidates(statements: &[AstNode]) -> Vec<MultiplyCandidate>
                 // `expr_yields_secret`). In the latter case register the result as a
                 // secret lvalue so a downstream multiply that consumes it is in turn
                 // recognized, flattening a whole nested gate tree.
-                let multiply = secret_multiply_operands(value);
+                let multiply = secret_multiply_operands(value, integer_product);
                 let secret_multiply = multiply.is_some_and(|(_, left, right)| {
                     declared_secret
                         || expr_yields_secret(left, &secret_lvalues)
@@ -640,7 +655,9 @@ fn extract_multiply_candidates(statements: &[AstNode]) -> Vec<MultiplyCandidate>
                     let target_is_secret = secret_lvalues.contains(&target_key)
                         || matches!(target.as_ref(), AstNode::FieldAccess { .. });
                     if target_is_secret {
-                        if let Some((op, left, right)) = secret_multiply_operands(value) {
+                        if let Some((op, left, right)) =
+                            secret_multiply_operands(value, integer_products.contains(&target_key))
+                        {
                             let mut referenced_vars = HashSet::new();
                             collect_multiply_dependency_vars(left, &mut referenced_vars);
                             collect_multiply_dependency_vars(right, &mut referenced_vars);

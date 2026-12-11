@@ -1,7 +1,7 @@
 """Multi-party computation: secret shares, client I/O, public field arithmetic.
 
 Every item here is a builtin that is always in scope. `import std.mpc` is
-accepted but optional: imports of `std.*` modules are no-ops.
+accepted but optional.
 
 Secret values. A variable declared `secret T` (for example
 `secret int64`, `secret bool` or `secret fix64`) holds this party's share

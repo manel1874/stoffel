@@ -11,6 +11,84 @@ use stoffel_vm_types::functions::VMFunction;
 use stoffel_vm_types::instructions::Instruction;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "starts a real localhost coordinator, HoneyBadger party mesh and client"]
+async fn secret_math_evaluates_private_fixed_point_input() {
+    let project = tempfile::tempdir().unwrap();
+    let main = project.path().join("main.stfl");
+    let source = r#"
+import std.secret_math as m
+
+def main() -> int64:
+  var x: secret fix64 = ClientStore.take_share_fixed(0, 0)
+  var pair: list[secret fix64] = m.cossin(x)
+  var values: list[secret fix64] = [
+    m.sign(x), m.sign(x - x), m.abs(x), m.polynomial(x, [2.0, 3.0]),
+    m.exp(x), m.log(x * -200), m.reciprocal(x), m.inv_sqrt(x * -420), m.sqrt(x * -32),
+    pair[0], pair[1], m.cos(x), m.sin(x), m.tan(x),
+    m.tanh(x), m.sigmoid(x), m.gelu(x), m.gelu(x * 26), m.silu(x * -20)
+  ]
+  MpcOutput.send_to_client(0, values)
+  return 0
+"#;
+    std::fs::write(&main, source).unwrap();
+    let options = stoffellang::CompilerOptions {
+        optimize: true,
+        optimization_level: 2,
+        ..Default::default()
+    };
+    let program = stoffellang::compiler::compile_file(&main, source, &options)
+        .expect("compile private math module and caller");
+    // The local coordinator accepts raw field elements. -32768 encodes -0.5 in Q16.
+    let output = LocalCoordinatorRunner::builder(
+        env!("CARGO_BIN_EXE_stoffel-run"),
+        stoffellang::convert_to_binary(&program),
+    )
+    .client_input(0, [-32768])
+    .timeout(Duration::from_secs(360))
+    .build()
+    .unwrap()
+    .run()
+    .await
+    .unwrap();
+
+    assert_eq!(output.consistent_returned_values().unwrap(), vec!["0"]);
+    assert_eq!(output.client_outputs.len(), 1);
+    let client = &output.client_outputs[0];
+    assert_eq!(client.client_slot, 0);
+    let x = -0.5_f64;
+    let sigmoid = 1.0 / (1.0 + (-x).exp());
+    let expected = [
+        ("sign", -1.0),
+        ("sign(0)", 1.0),
+        ("abs", x.abs()),
+        ("polynomial", 2.0 * x + 3.0 * x * x),
+        ("exp", x.exp()),
+        ("log(100)", 100.0_f64.ln()),
+        ("reciprocal", x.recip()),
+        ("inv_sqrt(210)", 210.0_f64.sqrt().recip()),
+        ("sqrt(16)", 4.0),
+        ("cossin[0]", x.cos()),
+        ("cossin[1]", x.sin()),
+        ("cos", x.cos()),
+        ("sin", x.sin()),
+        ("tan", x.tan()),
+        ("tanh", x.tanh()),
+        ("sigmoid", sigmoid),
+        ("gelu", -0.154286),
+        ("gelu(-13)", 0.0),
+        ("silu(10)", 10.0 / (1.0 + (-10.0_f64).exp())),
+    ];
+    assert_eq!(client.values.len(), expected.len());
+    for (&raw, (name, want)) in client.values.iter().zip(expected) {
+        let actual = raw as i64 as f64 / 65536.0;
+        assert!(
+            (actual - want).abs() < 0.005,
+            "{name}: expected {want}, got {actual}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "starts real local MPC parties for both backends"]
 async fn sparse_private_outputs_do_not_disclose_a_secret_return() {
     for backend in [

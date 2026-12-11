@@ -5147,6 +5147,50 @@ fn options_at_level(level: u8) -> CompilerOptions {
     }
 }
 
+#[test]
+fn fixed_point_products_keep_the_scalar_truncation_protocol() {
+    let source = r#"
+def main(a: secret fix64, b: secret fix64, c: secret fix64) -> secret fix64:
+  var x = a * b
+  var y: secret fix64 = b + c
+  y = b * c
+  return x + y
+"#;
+    for level in 1..=3 {
+        let compile_at_level = |source: &str| {
+            compile(source, "test.stfl", &options_at_level(level))
+                .expect("product program compiles")
+                .main_chunk
+                .instructions
+        };
+        let fixed = compile_at_level(source);
+        assert_eq!(
+            fixed
+                .iter()
+                .filter(|op| matches!(op, Instruction::MUL(..)))
+                .count(),
+            2,
+            "-O{level} must truncate both fixed-point products"
+        );
+        assert!(!collect_call_names(&fixed)
+            .iter()
+            .any(|name| name == "Share.batch_mul"));
+
+        let integers = compile_at_level(&source.replace("fix64", "int64"));
+        assert!(collect_call_names(&integers)
+            .iter()
+            .any(|name| name == "Share.batch_mul"));
+        let boolean_source = source
+            .replace("fix64", "bool")
+            .replace(" * ", " and ")
+            .replace(" + ", " or ");
+        let booleans = compile_at_level(&boolean_source);
+        assert!(collect_call_names(&booleans)
+            .iter()
+            .any(|name| name == "Share.batch_mul"));
+    }
+}
+
 /// A closure names its target function only as a string constant passed to
 /// `create_closure`; there is no CALL to it anywhere. Unreachable-function
 /// pruning must still keep it, at every optimization level, or the closure call

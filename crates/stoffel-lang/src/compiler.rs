@@ -101,6 +101,16 @@ pub fn compile(
         println!("-------------------");
     }
 
+    // Embedded source modules use the normal linker, including when a caller
+    // supplies a source string with no on-disk project.
+    if crate::module_resolver::ModuleResolver::has_embedded_import(&ast_root) {
+        if error_reporter.has_errors() {
+            return Err(error_reporter.get_all().into_iter().cloned().collect());
+        }
+        return multi_file_compiler::MultiFileCompiler::new(options.clone())
+            .compile_source(source, filename, ast_root);
+    }
+
     // 3. UFCS Transformation (AST Pass)
     let transformed_ast = ufcs::transform_ufcs(ast_root);
     if options.print_ir {

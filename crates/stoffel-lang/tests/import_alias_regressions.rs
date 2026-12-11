@@ -228,3 +228,50 @@ fn cycles_through_member_imports_are_reported() {
         "{errors:?}"
     );
 }
+
+#[test]
+fn embedded_secret_math_links_from_files_and_in_memory() {
+    let source = "import std.core\nimport std.secret_math as m\nimport std.secret_math.abs as magnitude\ndef main(x: secret fix64) -> secret fix64:\n  return m.sign(x) + magnitude(x)\n";
+    let dir = project(&[("main.stfl", source)]);
+    for program in [
+        compile_project(&dir, 0).unwrap(),
+        stoffellang::compile(source, "memory.stfl", &CompilerOptions::default()).unwrap(),
+    ] {
+        assert!(program.function_chunks.contains_key("std.secret_math.sign"));
+        assert!(program.function_chunks.contains_key("std.secret_math.abs"));
+        assert!(!program.function_chunks.contains_key("std.secret_math.log"));
+    }
+}
+
+#[test]
+fn source_import_of_embedded_math_does_not_enable_file_access() {
+    let source = "import std.secret_math as m\nimport \"nested.stfl\" as n\ndef main() -> int64:\n  return n.answer()\n";
+    let dir = project(&[
+        ("main.stfl", source),
+        ("nested.stfl", "def answer() -> int64:\n  return 42\n"),
+    ]);
+    compile_project(&dir, 0).unwrap();
+    let filename = dir.path().join("main.stfl");
+    let errors = stoffellang::compile(
+        source,
+        filename.to_str().unwrap(),
+        &CompilerOptions::default(),
+    )
+    .unwrap_err();
+    assert!(errors
+        .iter()
+        .any(|e| e.to_string().contains("file-based entry point")));
+}
+
+#[test]
+fn embedded_secret_math_requires_honeybadger() {
+    let options = CompilerOptions {
+        mpc_backend: stoffel_vm_types::compiled_binary::MpcBackend::Avss,
+        ..Default::default()
+    };
+    let source = "import std.secret_math as m\ndef main(x: secret fix64) -> secret fix64:\n  return m.exp(x)\n";
+    let errors = stoffellang::compile(source, "memory.stfl", &options).unwrap_err();
+    assert!(errors
+        .iter()
+        .any(|e| e.to_string().contains("requires the HoneyBadger backend")));
+}

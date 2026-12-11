@@ -331,9 +331,12 @@ fn render_sidebar(out: &mut String, ctx: &RenderContext<'_>, page: &Page<'_>) {
 }
 
 fn stdlib_banner(out: &mut String, module: Option<&ModuleDoc>) {
+    if module.is_some_and(|module| !super::shared::builtin_module(module)) {
+        return;
+    }
     let import = match module {
         Some(module) => format!("<code>import {}</code> is optional", Escaped(&module.name)),
-        None => "importing <code>std.*</code> modules is optional".to_string(),
+        None => "import source modules to use their functions".to_string(),
     };
     let _ = writeln!(
         out,

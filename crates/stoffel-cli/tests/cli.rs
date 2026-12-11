@@ -5917,15 +5917,17 @@ fn doc_std_writes_every_stdlib_module() {
         .args(["--std", "-o", "stddocs"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("from 5 files"));
+        .stdout(predicate::str::contains("from 7 files"));
     let out = temp.path().join("stddocs");
     assert!(out.join("index.html").exists());
     for module in [
         "std.core",
+        "std.math",
         "std.mpc",
         "std.protocols",
         "std.crypto",
         "std.avss",
+        "std.secret_math",
     ] {
         assert!(
             out.join(format!("{module}.html")).exists(),
@@ -5935,6 +5937,9 @@ fn doc_std_writes_every_stdlib_module() {
     let mpc = fs::read_to_string(out.join("std.mpc.html")).unwrap();
     assert!(mpc.contains("id=\"obj.Share.mul\""));
     assert!(mpc.contains("Always in scope."));
+    let math = fs::read_to_string(out.join("std.secret_math.html")).unwrap();
+    assert!(math.contains("id=\"fn.sigmoid\""));
+    assert!(!math.contains("Always in scope."));
     let search = fs::read_to_string(out.join("search-index.js")).unwrap();
     assert!(search.contains("\"p\":\"Share.mul\""));
 }
@@ -5946,7 +5951,7 @@ fn doc_std_is_fully_documented() {
         .args(["--std", "--check", "--deny-missing"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("(0 undocumented) from 5 files"));
+        .stdout(predicate::str::contains("(0 undocumented) from 7 files"));
     assert!(!temp.path().join("target").exists());
 }
 
@@ -6162,7 +6167,7 @@ fn doc_markdown_writes_mintlify_pages_for_the_stdlib() {
         .args(["--std", "--format", "markdown", "-o", "reference/stdlib"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("Generated 6 Mintlify pages"))
+        .stdout(predicate::str::contains("Generated 8 Mintlify pages"))
         .stdout(predicate::str::contains(
             "Links use the base path /reference/stdlib",
         ));
@@ -6171,10 +6176,12 @@ fn doc_markdown_writes_mintlify_pages_for_the_stdlib() {
     for page in [
         "overview",
         "std/core",
+        "std/math",
         "std/mpc",
         "std/protocols",
         "std/crypto",
         "std/avss",
+        "std/secret_math",
     ] {
         let text = fs::read_to_string(out.join(format!("{page}.mdx")))
             .unwrap_or_else(|error| panic!("missing {page}.mdx: {error}"));
