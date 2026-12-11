@@ -10,7 +10,20 @@ use stoffel::docs::{DocItem, DocItemKind, FunctionSignature, ModuleDoc, Section}
 /// Signatures longer than this render with one parameter per line.
 const SIGNATURE_WRAP_WIDTH: usize = 72;
 
-/// What the site documents; the stdlib gets an "always in scope" banner.
+/// Only declaration modules expose all of their items as builtins.
+pub(super) fn builtin_module(module: &ModuleDoc) -> bool {
+    module.items.iter().all(|item| {
+        matches!(
+            item.kind,
+            DocItemKind::BuiltinFunction
+                | DocItemKind::BuiltinObject
+                | DocItemKind::BuiltinType
+                | DocItemKind::OpaqueType
+        )
+    })
+}
+
+/// What the site documents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SiteKind {
     Stdlib,

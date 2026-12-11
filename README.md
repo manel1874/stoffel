@@ -447,7 +447,7 @@ Value::Share(ShareType, ShareData) — secret-shared value for MPC
 
 The language-level builtins (`print`, list and string helpers, closures,
 `ClientStore`, `MpcOutput`, `LocalStorage`, `Share`, `Field`, `Mpc`, `Rbc`,
-`Crypto`, `Bytes` and `Avss`) are declared with docstrings in
+`Crypto`, `Bytes`, `Math` and `Avss`) are declared with docstrings in
 `crates/stoffel-lang/stdlib/std/*.stfl`. Browse the generated reference with:
 
 ```bash

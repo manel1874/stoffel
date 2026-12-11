@@ -1,0 +1,8 @@
+# run-args: --client-input 0=0.5 --expected-output-clients 1
+import std.secret_math as m
+
+def main() -> int64:
+  var x: secret fix64 = ClientStore.take_share_fixed(0, 0)
+  var y: secret fix64 = m.exp(x)
+  MpcOutput.send_to_client(0, y)
+  return 0

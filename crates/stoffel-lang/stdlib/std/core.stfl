@@ -1,7 +1,7 @@
 """Core language: primitive types, printing, lists, strings, closures and local storage.
 
 Every item here is a builtin that is always in scope. `import std.core` is
-accepted but optional: imports of `std.*` modules are no-ops.
+accepted but optional.
 
 Call styles. Any function can be called with its first argument as a
 receiver (uniform function call syntax, UFCS): `xs.append(v)` is

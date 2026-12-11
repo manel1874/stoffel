@@ -83,6 +83,8 @@ pub fn extract_module(
 pub fn extract_stdlib() -> Result<Vec<ModuleDoc>, Vec<CompilerError>> {
     let mut modules = stdlib_sources()
         .iter()
+        .copied()
+        .chain([crate::module_resolver::SECRET_MATH_FILE])
         .map(|(path, source)| extract_module(&module_name_from_path(path), path, source))
         .collect::<Result<Vec<_>, _>>()?;
     link_aliases(&mut modules);

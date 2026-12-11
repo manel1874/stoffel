@@ -1,7 +1,7 @@
 """Byte strings, hashing and elliptic-curve helpers for public values.
 
 Every item here is a builtin that is always in scope. `import std.crypto`
-is accepted but optional: imports of `std.*` modules are no-ops.
+is accepted but optional.
 
 All functions here work on clear (public) data and run locally on each
 party: none of them communicates, consumes preprocessing or touches secret

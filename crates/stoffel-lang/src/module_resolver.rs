@@ -65,6 +65,12 @@ pub fn is_std_module_path(module_path: &ModulePath) -> bool {
         .unwrap_or(false)
 }
 
+const SECRET_MATH: &str = "std.secret_math";
+pub(crate) const SECRET_MATH_FILE: (&str, &str) = (
+    "std/secret_math.stfl",
+    include_str!("../stdlib/std/secret_math.stfl"),
+);
+
 /// Information about an import statement.
 #[derive(Debug, Clone)]
 pub struct ImportInfo {
@@ -78,6 +84,11 @@ pub struct ImportInfo {
 }
 
 impl ImportInfo {
+    pub(crate) fn imports_secret_math(&self) -> bool {
+        matches!(self.module_path.components.as_slice(), [std, math, ..]
+            if self.raw_path.is_none() && std == "std" && math == "secret_math")
+    }
+
     pub(crate) fn binding_for_export(&self, name: &str) -> Option<String> {
         if let Some(item) = &self.imported_item {
             (item == name).then(|| self.alias.clone().unwrap_or_else(|| item.clone()))
@@ -312,11 +323,12 @@ impl ModuleResolver {
         if let Some(key) = self.file_keys.get(&canonical) {
             return key.clone();
         }
-        let key = if self.file_keys.values().any(|key| key == &preferred) {
-            canonical.to_string_lossy().into_owned()
-        } else {
-            preferred
-        };
+        let key =
+            if preferred == SECRET_MATH || self.file_keys.values().any(|key| key == &preferred) {
+                canonical.to_string_lossy().into_owned()
+            } else {
+                preferred
+            };
         self.file_keys.insert(canonical, key.clone());
         key
     }
@@ -360,6 +372,87 @@ impl ModuleResolver {
         module_path: ModulePath,
         module_key: String,
     ) -> Result<(), ()> {
+        if self.resolved_modules.contains_key(&module_key) {
+            return Ok(());
+        }
+
+        // Read the source file
+        let source = match fs::read_to_string(file_path) {
+            Ok(s) => s,
+            Err(e) => {
+                self.errors.push(CompilerError::syntax_error(
+                    format!(
+                        "Cannot read module '{}' from '{}': {}",
+                        module_key,
+                        file_path.display(),
+                        e
+                    ),
+                    SourceLocation::default(),
+                ));
+                return Err(());
+            }
+        };
+
+        let filename = file_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&module_key);
+        let ast = self.parse_module(&source, filename)?;
+        let base_dir = file_path.parent().unwrap_or(Path::new("."));
+        self.resolve_parsed_module(
+            file_path,
+            module_path,
+            module_key,
+            source,
+            ast,
+            Some(base_dir),
+        )
+    }
+
+    fn parse_module(&mut self, source: &str, filename: &str) -> Result<AstNode, ()> {
+        lexer::tokenize(source, filename)
+            .and_then(|tokens| parser::parse(&tokens, filename))
+            .map_err(|error| self.errors.push(error))
+    }
+
+    /// In-memory source may link embedded modules without consulting the filesystem.
+    pub(crate) fn resolve_source(
+        &mut self,
+        source: &str,
+        filename: &str,
+        ast: AstNode,
+    ) -> Result<String, Vec<CompilerError>> {
+        let entry = "<entry>".to_string();
+        let _ = self.resolve_parsed_module(
+            Path::new(filename),
+            ModulePath::new(vec![entry.clone()]),
+            entry.clone(),
+            source.to_owned(),
+            ast,
+            None,
+        );
+        if self.errors.is_empty() {
+            Ok(entry)
+        } else {
+            Err(self.errors.clone())
+        }
+    }
+
+    pub(crate) fn has_embedded_import(ast: &AstNode) -> bool {
+        Self::collect_imports(ast)
+            .iter()
+            .any(ImportInfo::imports_secret_math)
+    }
+
+    fn resolve_parsed_module(
+        &mut self,
+        file_path: &Path,
+        module_path: ModulePath,
+        module_key: String,
+        source: String,
+        ast: AstNode,
+        base_dir: Option<&Path>,
+    ) -> Result<(), ()> {
         // Skip if already resolved
         if self.resolved_modules.contains_key(&module_key) {
             return Ok(());
@@ -386,60 +479,57 @@ impl ModuleResolver {
         // Mark this module as being resolved
         self.resolving_modules.insert(module_key.clone());
 
-        // Read the source file
-        let source = match fs::read_to_string(file_path) {
-            Ok(s) => s,
-            Err(e) => {
-                self.errors.push(CompilerError::syntax_error(
-                    format!(
-                        "Cannot read module '{}' from '{}': {}",
-                        module_key,
-                        file_path.display(),
-                        e
-                    ),
-                    SourceLocation::default(),
-                ));
-                return Err(());
-            }
-        };
-
-        // Tokenize
-        let filename = file_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or(&module_key);
-
-        let tokens = match lexer::tokenize(&source, filename) {
-            Ok(t) => t,
-            Err(e) => {
-                self.errors.push(e);
-                return Err(());
-            }
-        };
-
-        // Parse
-        let ast = match parser::parse(&tokens, filename) {
-            Ok(a) => a,
-            Err(e) => {
-                self.errors.push(e);
-                return Err(());
-            }
-        };
-
         // Extract imports from the AST
         let mut imports = Self::collect_imports(&ast);
 
         // Add this module to the graph
         self.dependency_graph.add_module(&module_key);
 
-        // Get the directory containing this file for resolving relative imports
-        let base_dir = file_path.parent().unwrap_or(Path::new("."));
-
         // Process each import
         for import_info in &mut imports {
-            if is_std_module_path(&import_info.module_path) {
+            if import_info.imports_secret_math() {
+                let components = &import_info.module_path.components;
+                if components.len() > 3 {
+                    self.errors.push(CompilerError::syntax_error(
+                        format!(
+                            "Invalid import '{}': expected a module or one exported name",
+                            import_info.module_path
+                        ),
+                        import_info.location.clone(),
+                    ));
+                    continue;
+                }
+                import_info.imported_item = components.get(2).cloned();
+                import_info.resolved_module_key = Some(SECRET_MATH.to_owned());
+                self.dependency_graph.add_edge(&module_key, SECRET_MATH);
+                if !self.resolved_modules.contains_key(SECRET_MATH) {
+                    let (filename, source) = SECRET_MATH_FILE;
+                    if let Ok(ast) = self.parse_module(source, filename) {
+                        let _ = self.resolve_parsed_module(
+                            Path::new(filename),
+                            ModulePath::new(components[..2].to_vec()),
+                            SECRET_MATH.to_owned(),
+                            source.to_owned(),
+                            ast,
+                            None,
+                        );
+                    }
+                }
                 continue;
             }
+            if import_info.raw_path.is_none() && is_std_module_path(&import_info.module_path) {
+                continue;
+            }
+            let Some(base_dir) = base_dir else {
+                self.errors.push(CompilerError::syntax_error(
+                    format!(
+                        "Import '{}' requires a file-based entry point",
+                        import_info.module_path
+                    ),
+                    import_info.location.clone(),
+                ));
+                continue;
+            };
 
             let mut imported_module_path = import_info.module_path.clone();
             let mut imported_file_path = if let Some(raw_path) = &import_info.raw_path {

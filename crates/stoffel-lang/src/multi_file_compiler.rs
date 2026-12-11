@@ -15,9 +15,7 @@ use crate::bytecode::CompiledProgram;
 use crate::codegen;
 use crate::compiler::CompilerOptions;
 use crate::errors::{CompilerError, ErrorReporter, SourceLocation};
-use crate::module_resolver::{
-    is_std_module_path, ImportInfo, ModulePath, ModuleResolver, ResolvedModule,
-};
+use crate::module_resolver::{ImportInfo, ModulePath, ModuleResolver, ResolvedModule};
 use crate::optimizations;
 use crate::semantic;
 use crate::symbol_table::{SymbolInfo, SymbolKind, SymbolType};
@@ -54,6 +52,7 @@ pub struct CompiledModule {
     pub program: CompiledProgram,
     pub exports: ModuleExports,
     analyzed_ast: AstNode,
+    optimized_ast: AstNode,
 }
 
 /// The multi-file compiler orchestrates compilation across multiple modules.
@@ -82,6 +81,38 @@ impl MultiFileCompiler {
         // Phase 1: Resolve all modules and build dependency graph
         let entry_module = self.resolver.resolve_all(entry_file)?;
 
+        self.compile_resolved_project(entry_module)
+    }
+
+    pub(crate) fn compile_source(
+        &mut self,
+        source: &str,
+        filename: &str,
+        ast: AstNode,
+    ) -> Result<CompiledProgram, Vec<CompilerError>> {
+        let entry_module = self.resolver.resolve_source(source, filename, ast)?;
+        self.compile_resolved_project(entry_module)
+    }
+
+    fn compile_resolved_project(
+        &mut self,
+        entry_module: String,
+    ) -> Result<CompiledProgram, Vec<CompilerError>> {
+        if self.options.mpc_backend == stoffel_vm_types::compiled_binary::MpcBackend::Avss {
+            if let Some(import) = self
+                .resolver
+                .resolved_modules
+                .values()
+                .flat_map(|module| &module.imports)
+                .find(|import| import.imports_secret_math())
+            {
+                return Err(vec![CompilerError::semantic_error(
+                    "std.secret_math requires the HoneyBadger backend for fixed-point arithmetic",
+                    import.location.clone(),
+                )]);
+            }
+        }
+
         // Phase 2: Get compilation order (dependencies first)
         let compilation_order = self.resolver.get_compilation_order().map_err(|e| vec![e])?;
 
@@ -108,6 +139,7 @@ impl MultiFileCompiler {
         // functions that are not reachable from the entry chunk.
         let mut program = self.link_modules(&entry_module)?;
         let mut nodes = Vec::new();
+        let mut demand_nodes = Vec::new();
         let mut roots = self.options.entry_points.clone();
         let mut keys = self.compiled_modules.keys().collect::<Vec<_>>();
         keys.sort();
@@ -117,11 +149,27 @@ impl MultiFileCompiler {
                 &self.compiled_modules[key].analyzed_ast,
                 &mut roots,
             );
+            // The entry file's estimate cannot see the bodies of imported helpers.
+            // Use the same qualified names and optimized bodies as the linked calls.
+            if self.compiled_modules.len() > 1 {
+                demand_nodes.push(qualify_analysis(
+                    self.compiled_modules[key].optimized_ast.clone(),
+                    &names,
+                    key == &entry_module,
+                ));
+            }
             nodes.push(qualify_analysis(
                 self.compiled_modules[key].analyzed_ast.clone(),
                 &names,
                 key == &entry_module,
             ));
+        }
+        if !demand_nodes.is_empty() {
+            program.client_io_manifest.preprocessing_demand =
+                crate::preprocessing_planner::plan_preprocessing_demand_for_backend(
+                    &AstNode::Block(demand_nodes),
+                    self.options.mpc_backend,
+                );
         }
         let outputs = crate::client_io_planner::infer_output_domains(
             &AstNode::Block(nodes),
@@ -162,14 +210,10 @@ impl MultiFileCompiler {
         }
         let mut simple_imports: HashMap<String, Vec<String>> = HashMap::new();
         for import in &self.resolver.resolved_modules[module_key].imports {
-            if is_std_module_path(&import.module_path) {
+            let Some(key) = &import.resolved_module_key else {
                 continue;
-            }
-            let key = import
-                .resolved_module_key
-                .clone()
-                .unwrap_or_else(|| import.module_path.as_string());
-            if let Some(dependency) = self.compiled_modules.get(&key) {
+            };
+            if let Some(dependency) = self.compiled_modules.get(key) {
                 for name in dependency.exports.functions.keys() {
                     let Some(binding) = import.binding_for_export(name) else {
                         continue;
@@ -212,19 +256,12 @@ impl MultiFileCompiler {
         let imported_symbols = self.collect_imported_symbols(&resolved.imports)?;
 
         // Compile the module with imported symbols
-        let (program, exports, analyzed_ast) =
+        let compiled =
             self.compile_single_module(resolved, &imported_symbols, module_key, entry)?;
 
         // Store the compiled module
-        self.compiled_modules.insert(
-            module_key.to_string(),
-            CompiledModule {
-                module_path: resolved.module_path.clone(),
-                program,
-                exports,
-                analyzed_ast,
-            },
-        );
+        self.compiled_modules
+            .insert(module_key.to_string(), compiled);
 
         Ok(())
     }
@@ -238,17 +275,10 @@ impl MultiFileCompiler {
         let mut bindings = HashMap::new();
 
         for import in imports {
-            if is_std_module_path(&import.module_path) {
+            let Some(module_key) = &import.resolved_module_key else {
                 continue;
-            }
-
-            let module_key = import
-                .resolved_module_key
-                .as_ref()
-                .cloned()
-                .unwrap_or_else(|| import.module_path.as_string());
-
-            let compiled = self.compiled_modules.get(&module_key).ok_or_else(|| {
+            };
+            let compiled = self.compiled_modules.get(module_key).ok_or_else(|| {
                 vec![CompilerError::syntax_error(
                     format!("Module '{}' not yet compiled (internal error)", module_key),
                     import.location.clone(),
@@ -330,7 +360,7 @@ impl MultiFileCompiler {
         imported_symbols: &HashMap<String, SymbolInfo>,
         module_key: &str,
         entry: &str,
-    ) -> Result<(CompiledProgram, ModuleExports, AstNode), Vec<CompilerError>> {
+    ) -> Result<CompiledModule, Vec<CompilerError>> {
         let mut error_reporter = ErrorReporter::new();
 
         // An explicit member alias cannot silently replace a local declaration.
@@ -416,7 +446,13 @@ impl MultiFileCompiler {
         program.client_io_manifest.mpc_backend = self.options.mpc_backend;
         program.client_io_manifest.mpc_curve = self.options.mpc_curve;
 
-        Ok((program, exports, source_ast))
+        Ok(CompiledModule {
+            module_path: resolved.module_path.clone(),
+            program,
+            exports,
+            analyzed_ast: source_ast,
+            optimized_ast,
+        })
     }
 
     /// Performs semantic analysis with imported symbols pre-populated.
@@ -454,9 +490,7 @@ impl MultiFileCompiler {
     fn module_prefixes_for_imports(imports: &[ImportInfo]) -> HashSet<String> {
         imports
             .iter()
-            .filter(|import| {
-                !is_std_module_path(&import.module_path) && import.imported_item.is_none()
-            })
+            .filter(|import| import.resolved_module_key.is_some() && import.imported_item.is_none())
             .map(|import| {
                 import
                     .alias

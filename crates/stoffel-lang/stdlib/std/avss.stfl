@@ -1,7 +1,7 @@
 """Inspection of host-provided AVSS share objects.
 
 Every item here is a builtin that is always in scope. `import std.avss` is
-accepted but optional: imports of `std.*` modules are no-ops.
+accepted but optional.
 
 An `AvssShare` is a record of one party's share of a key produced by
 asynchronous verifiable secret sharing (AVSS). It holds the key name, this

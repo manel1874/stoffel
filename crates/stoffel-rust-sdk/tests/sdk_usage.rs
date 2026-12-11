@@ -1257,6 +1257,86 @@ fn clear_vm_array_outputs_are_returned_as_sdk_values() -> stoffel::Result<()> {
 }
 
 #[test]
+fn math_functions_execute_on_public_fix64() -> stoffel::Result<()> {
+    // Expected values are rounded mathematical results. GELU uses the tanh approximation.
+    for (expression, input, expected) in [
+        ("sign(x)", 0.0, 1.0),
+        ("sign(x)", -1.5, -1.0),
+        ("abs(x)", -1.5, 1.5),
+        ("exp(x)", 2.0, 7.389056099),
+        ("log(x)", 100.0, 4.605170186),
+        ("reciprocal(x)", -4.0, -0.25),
+        ("inv_sqrt(x)", 210.0, 0.069006556),
+        ("sqrt(x)", 16.0, 4.0),
+        ("sqrt(x)", 0.0, 0.0),
+        ("sin(x)", 0.5, 0.479425539),
+        ("cos(x)", 0.5, 0.877582562),
+        ("tan(x)", 0.5, 0.546302490),
+        ("tanh(x)", 0.5, 0.462117157),
+        ("sigmoid(x)", -1.0, 0.268941421),
+        ("sigmoid(x)", -1000.0, 0.0),
+        ("sigmoid(x)", 1000.0, 1.0),
+        ("gelu(x)", 1.0, 0.841191991),
+        ("silu(x)", -1.0, -0.268941421),
+        ("polynomial(x, [3.0, 5.0, -2.0])", 2.0, 10.0),
+    ] {
+        let source = format!("def main(x: fix64) -> fix64:\n  return Math.{expression}");
+        let result = Stoffel::compile(&source)?.build()?.execute_main(input)?;
+        let [Value::Float(actual)] = result.as_slice() else {
+            panic!("Math.{expression} returned {result:?}");
+        };
+        assert!(
+            (actual - expected).abs() < 1e-6,
+            "Math.{expression} at {input} returned {actual}, expected {expected}"
+        );
+    }
+
+    let cossin =
+        Stoffel::compile("def main(x: fix64) -> list[fix64]:\n  return Math.cossin(x)")?.build()?;
+    assert_eq!(
+        cossin.execute_main(0.0_f64)?,
+        vec![Value::Float(1.0), Value::Float(0.0)]
+    );
+    Ok(())
+}
+
+#[test]
+fn math_domain_errors_reach_the_caller() -> stoffel::Result<()> {
+    for (name, input) in [
+        ("exp", 1000.0_f64),
+        ("log", 0.0),
+        ("log", -1.0),
+        ("reciprocal", 0.0),
+        ("sqrt", -1.0),
+        ("inv_sqrt", 0.0),
+        ("inv_sqrt", -1.0),
+    ] {
+        let source = format!("def main(x: fix64) -> fix64:\n  return Math.{name}(x)");
+        let runtime = Stoffel::compile(&source)?.build()?;
+        let error = runtime.execute_main(input).unwrap_err();
+        assert!(
+            matches!(&error, stoffel::Error::Computation(_)),
+            "unexpected error for Math.{name}({input}): {error}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn math_rejects_secret_operands_at_compile_time() -> stoffel::Result<()> {
+    for expression in ["Math.exp(x)", "Math.polynomial(2.0, [x])"] {
+        let source =
+            format!("def main(x: secret fix64) -> int64:\n  var result = {expression}\n  return 0");
+        let error = Stoffel::compile(&source)?.build().unwrap_err();
+        assert!(
+            matches!(&error, stoffel::Error::Compilation(_)),
+            "unexpected error for {expression}: {error}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn clear_vm_nested_array_outputs_are_preserved_as_lists() -> stoffel::Result<()> {
     let result = Stoffel::compile("def main() -> list[list[int64]]:\n  return [[1, 2], [3, 4]]")?
         .execute_clear()?;

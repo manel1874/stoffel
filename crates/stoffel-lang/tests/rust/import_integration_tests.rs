@@ -209,3 +209,28 @@ fn test_transitive_exports() {
         result.err()
     );
 }
+
+#[test]
+fn imported_fixed_point_products_reserve_truncation_material() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = dir.path().join("main.stfl");
+    let source = "import powers as p\ndef main(x: secret fix64) -> secret fix64:\n  return p.square(p.square(x))\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(
+        dir.path().join("powers.stfl"),
+        "def square(x: secret fix64) -> secret fix64:\n  return x * x\n",
+    )
+    .unwrap();
+    for level in 0..=3 {
+        let options = CompilerOptions {
+            optimize: level > 0,
+            optimization_level: level,
+            ..Default::default()
+        };
+        let program = compile_file(&main, source, &options).unwrap();
+        let demand = program.client_io_manifest.preprocessing_demand;
+        assert_eq!(demand.triples, 2, "O{level}");
+        assert_eq!(demand.prandbits, 32, "O{level}");
+        assert_eq!(demand.prandints, 2, "O{level}");
+    }
+}
